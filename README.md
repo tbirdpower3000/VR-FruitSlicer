@@ -103,6 +103,7 @@ this site. Checked in a desktop browser; not yet looked at through a viewer.
 The version is shown beside the title on the setup page and saved with every round
 (`ver`). It goes up by one with every change to the game. Newest first.
 
+- **v0.22** (28 Nov 2026): **A best score, and less effort to cut.** The end board now shows your best round and says "New best!" when you beat it (in place of the tracking figures, which are still saved with each round). A gentler swipe cuts (25 degrees a second, was 40), and fruit comes within 24 degrees of straight ahead (was 38), so there is less reaching to the sides. From the game design bot's review. Grade: 90%.
 - **v0.21** (28 Nov 2026): Leaving the game for the VR Portal home screen no longer switches the camera off. The game stops itself when its page goes out of sight, and when the home screen took the game away that rule fired and switched off the camera the home had lent it, so the home asked for the camera again.
 - **v0.20** (28 Nov 2026): The head tracking, the drawing of the two eyes and the start from the home screen now come from the shared engine (1.7.0), where this page had its own copy. About 90 lines shorter; no change to play.
 - **v0.19** (28 Nov 2026): Inside the VR Portal home screen the game now uses the home's own camera picture and hand finder (one of each for everything). Before, it showed the camera in a second video element of its own, and on the phone the hand was never seen.

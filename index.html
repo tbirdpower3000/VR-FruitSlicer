@@ -104,7 +104,7 @@
   const store = VRE.store;
   // The version of this page. It goes up by one with every change to the game, is shown beside the title, and is saved
   // with each round, so it is always clear which version is on screen and which one a result came from.
-  const VERSION = 'v0.21';
+  const VERSION = 'v0.22';
   $('ver').textContent = VERSION;
   const say = (t) => ($('status').textContent = t || '');
 
@@ -302,7 +302,7 @@
     const k = Math.floor(Math.random() * FRUIT.length), f = FRUIT[k];
     // Fruit is thrown from well out in the room and arcs in towards you: it starts 6 to 7.5 m away and comes down about
     // 2 to 3 m away, so it grows as it comes and is easiest to cut near the top of its arc.
-    const az = (Math.random() * 2 - 1) * 38 * D, dist = FAR + Math.random() * 1.5, near = 2.0 + Math.random() * 0.8, apex = 1.7 + Math.random() * 1.5;
+    const az = (Math.random() * 2 - 1) * 24 * D /* within 24 degrees of straight ahead (38 up to v0.21): less reaching to the sides */, dist = FAR + Math.random() * 1.5, near = 2.0 + Math.random() * 0.8, apex = 1.7 + Math.random() * 1.5;
     const vy = Math.sqrt(2 * G * apex), flight = (2 * vy) / G, vin = (dist - near) / flight, side = (Math.random() - 0.5) * 0.5;
     const m = new THREE.Mesh(sphereGeo, mats[k].skin);
     m.scale.setScalar(f.r * 0.01);
@@ -359,7 +359,7 @@
     const inst = dt > 0 ? (blade.prev.angleTo(blade.dir) / D) / dt : 0;
     blade.speed += (Math.min(inst, 2500) - blade.speed) * 0.5;
   }
-  const THR = () => (S.mode === 'hand' ? 40 : 12); // degrees a second the blade must be moving to cut
+  const THR = () => (S.mode === 'hand' ? 25 : 12); // degrees a second the blade must be moving to cut (25, was 40 up to v0.21: a gentler swipe cuts)
   function play(now, dt) {
     const m = S.m, left = ROUND_S - (now - S.t0) / 1000;
     if (left <= 0) return endRound();
@@ -463,6 +463,9 @@
       bias: { x: bias.x, y: bias.y }, lidar: S.lidar, screen: [innerWidth, innerHeight], cam: S.cam || '', camFps: S.camFps || 0, camLens: S.camLens || '', camWide: S.camWide || '', handOn: handSys.on, handErr: handSys.err, handLooks: { found: roi.found, moves: roi.moves }, streak: m.best, fps: perf.sum ? (1000 * perf.n) / perf.sum : 0, res: perf.pr,
     };
     const rows = store.get('fruitVRRounds', []);
+    // the best round so far in this way of playing, from the rounds already kept
+    const before = rows.filter((r) => r.mode === S.mode).reduce((b, r) => Math.max(b, r.sliced || 0), -1);
+    S.bestLine = before < 0 ? 'First round: this is the score to beat' : m.sliced > before ? `New best! (it was ${before})` : m.sliced === before ? `Equals your best of ${before}` : `Your best is ${before}`;
     rows.push(row);
     store.set('fruitVRRounds', rows.slice(-200));
     // learn the aim: if the hand blade keeps passing to one side of the fruit, shift it half-way back for next time
@@ -473,8 +476,7 @@
       store.set('fruitVRBias', bias);
       learned = `Aim adjusted ${Math.abs(row.aim.dx * 0.5).toFixed(1)}° ${row.aim.dx > 0 ? 'left' : 'right'}, ${Math.abs(row.aim.dy * 0.5).toFixed(1)}° ${row.aim.dy > 0 ? 'down' : 'up'}`;
     }
-    S.endLines = [`Sliced ${m.sliced} of ${m.thrown} · best streak ${m.best}`, `${m.swipes ? Math.round(row.acc * 100) : 0}% of swipes cut · top speed ${Math.round(m.peakV)}°/s`].concat(
-      S.mode === 'hand' ? [`Hand lost ${Math.round(row.hand.lostPct * 100)}% of the time · ${Math.round(row.hand.fps)} looks a second`] : [], learned ? [learned] : [], ['Look here, or press the button, to play again']);
+    S.endLines = [`Sliced ${m.sliced} of ${m.thrown} · best streak ${m.best}`, S.bestLine].concat(learned ? [learned] : [], ['Look here, or press the button, to play again']);
     S.phase = 'end'; S.dwell = 0;
     hud.visible = false; note.visible = false;
     panel.visible = true;
