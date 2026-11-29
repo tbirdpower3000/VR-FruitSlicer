@@ -46,6 +46,7 @@
   <div class="card">
     <h2 style="margin-top:0">Blade</h2>
     <label class="opt"><input type="radio" name="blade" value="hand" checked /><span><b>My hand</b> (rear camera)<br /><span class="muted">Hold a hand out in front of the viewer and swipe through the fruit with your index finger. The viewer must leave the phone's rear camera uncovered. The camera lens is the one chosen below (Auto prefers the widest, 0.5×, where the phone has one).</span></span></label>
+    <label class="opt"><input type="radio" name="blade" value="hands2" /><span><b>Both hands</b> (rear camera)<br /><span class="muted">A blade for each hand. Hold both out in front of the viewer and swipe with either: two fruit can be cut at once. Tiring for a sore arm; the single hand and the gaze are still here.</span></span></label>
     <label class="opt"><input type="radio" name="blade" value="head" /><span><b>My gaze</b><br /><span class="muted">The blade sits where you look; sweep your head across the fruit. No camera needed.</span></span></label>
     <label class="opt"><input type="checkbox" id="room" checked /><span><b>See my room</b><br /><span class="muted">Shows the rear camera behind the fruit instead of the virtual room.</span></span></label>
     <div class="opt" role="radiogroup" aria-label="Camera lens" style="display:block;padding:8px 0"><b>Camera lens</b><br />
@@ -104,7 +105,7 @@
   const store = VRE.store;
   // The version of this page. It goes up by one with every change to the game, is shown beside the title, and is saved
   // with each round, so it is always clear which version is on screen and which one a result came from.
-  const VERSION = 'v0.22';
+  const VERSION = 'v0.23';
   $('ver').textContent = VERSION;
   const say = (t) => ($('status').textContent = t || '');
 
@@ -133,7 +134,7 @@
       t.innerHTML =
         '<tr><th>When</th><th>Blade</th><th>Sliced</th><th>Swipes that cut</th><th>Top speed</th><th>Hand lost</th><th>Off-centre</th></tr>' +
         rows.slice(-8).reverse().map((r) =>
-          `<tr><td>${new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>${r.mode === 'hand' ? 'Hand' : 'Gaze'}</td><td>${r.sliced}/${r.thrown}</td><td>${r.swipes ? Math.round(r.acc * 100) + '%' : '–'}</td><td>${Math.round(r.peakV)}°/s</td><td>${r.mode === 'hand' && r.hand ? Math.round(r.hand.lostPct * 100) + '%' : '–'}</td><td>${r.aim && r.aim.n ? r.aim.rms.toFixed(1) + '°' : '–'}</td></tr>`).join('');
+          `<tr><td>${new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>${r.mode === 'hand' ? (r.two ? 'Both hands' : 'Hand') : 'Gaze'}</td><td>${r.sliced}/${r.thrown}</td><td>${r.swipes ? Math.round(r.acc * 100) + '%' : '–'}</td><td>${Math.round(r.peakV)}°/s</td><td>${r.mode === 'hand' && r.hand ? Math.round(r.hand.lostPct * 100) + '%' : '–'}</td><td>${r.aim && r.aim.n ? r.aim.rms.toFixed(1) + '°' : '–'}</td></tr>`).join('');
     }
     const b = store.get('fruitVRBias', { x: 0, y: 0, n: 0 });
     $('biasNote').textContent = b.n ? `Aim correction in use for the hand blade: ${Math.abs(b.x).toFixed(1)}° ${b.x > 0 ? 'left' : 'right'} and ${Math.abs(b.y).toFixed(1)}° ${b.y > 0 ? 'down' : 'up'}, learned over ${b.n} round${b.n === 1 ? '' : 's'}.` : '';
@@ -221,6 +222,17 @@
   tip.renderOrder = 19;
   scene.add(tip);
   const trailPts = [];
+  // the second blade's, a cooler colour so the two can be told apart
+  const trailGeo2 = new THREE.BufferGeometry();
+  trailGeo2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 3), 3));
+  trailGeo2.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 3), 3));
+  const trail2 = new THREE.Line(trailGeo2, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }));
+  trail2.renderOrder = 19; trail2.frustumCulled = false; trail2.visible = false;
+  scene.add(trail2);
+  const tip2 = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xb0e0ff, depthTest: false }));
+  tip2.renderOrder = 19; tip2.visible = false;
+  scene.add(tip2);
+  const trailPts2 = [];
 
   // With the phone's rotation lock on, the page stays upright when the phone is turned sideways. The motion sensors still
   // show which way it was turned, so the whole view is drawn sideways to match (rot is that quarter turn, in degrees).
@@ -248,11 +260,17 @@
   const handRaw = { ok: false, u: 0, v: 0, vu: 0, vv: 0, t: 0, label: '' };
   // the fingertip now: the last place it was found, carried forward at its speed for at most a twentieth of a second.
   // The camera sees the hand less often than the screen redraws, so this keeps the blade moving every frame.
-  function handNow(now, o) {
-    const a = Math.min(0.05, Math.max(0, (now - handRaw.t) / 1000)), cl = (x) => Math.max(0, Math.min(1, x));
-    o[0] = cl(handRaw.u + handRaw.vu * a); o[1] = cl(handRaw.v + handRaw.vv * a);
+  function handNow(now, o, raw) {
+    const h = raw || handRaw, a = Math.min(0.05, Math.max(0, (now - h.t) / 1000)), cl = (x) => Math.max(0, Math.min(1, x));
+    o[0] = cl(h.u + h.vu * a); o[1] = cl(h.v + h.vv * a);
     return o;
   }
+  // Both hands (v0.23): a blade for each. The engine's VRE.handCursors says which hand is which from one look to the
+  // next; the right hand's fingertip is the first blade (the one the aim correction learns from), the left hand's the
+  // second. A finder for two hands is made only when this is chosen: the single hand keeps its own, as before.
+  const handRaw2 = { ok: false, u: 0, v: 0, vu: 0, vv: 0, t: 0 }, cursors = VRE.handCursors ? VRE.handCursors() : null;
+  let hands2 = null, lastAt2 = null;
+  const fromCursor = (raw, c) => { raw.ok = c.ok; if (c.ok) { raw.u = c.u; raw.v = c.v; raw.vu = c.vu; raw.vv = c.vv; raw.t = c.t; } };
   const hn = [0, 0];
   // the rear camera (the lens chosen on the start page, 60 pictures a second, recovery if it gives no picture): opened by the engine
   const { startCamera } = VRE.camera({ vid, plainKey: 'fruitVRPlainCam', info: { set cam(v) { S.cam = v; }, set camFps(v) { S.camFps = v; }, set camWide(v) { S.camWide = v; }, set camLens(v) { S.camLens = v; } }, lens: VRE.lensChoice() });
@@ -260,15 +278,25 @@
   const hands = VRE.hands({ vid, MP });
   const { handSys, errText, loadHands, handSwap, roi, roiSource, roiAfter } = hands;
   function trackHand(now) {
-    if (!hands.lm || vid.readyState < 2 || vid.currentTime === lastVT) return;
+    const H = S.two && hands2 ? hands2 : hands;
+    if (!H.lm || vid.readyState < 2 || vid.currentTime === lastVT) return;
     if (skip) { skip = false; return; } // a slow phone looks for the hand on every other picture
     lastVT = vid.currentTime;
     const t0 = performance.now();
     let res = null;
-    try { res = hands.lm.detectForVideo(roiSource(), now); handSys.fails = 0; } catch (e) { if (++handSys.fails >= 20) handSwap(e); return; }
+    try { res = H.lm.detectForVideo(H.roiSource(), now); H.handSys.fails = 0; } catch (e) { if (++H.handSys.fails >= 20) H.handSwap(e); return; }
     const ms = performance.now() - t0;
     detMs += ms; detN++;
     skip = ms > 28;
+    if (S.two && cursors) { // both hands: every hand found goes to its own cursor, and each cursor to its own blade
+      const all = (res && res.landmarks) || [], pi = H.pick(all, lastAt2), lm0 = all[pi];
+      H.roiAfter(lm0, all);
+      if (lm0) lastAt2 = { x: lm0[9].x, y: lm0[9].y };
+      cursors.feed(all, now);
+      fromCursor(handRaw, cursors.R); fromCursor(handRaw2, cursors.L);
+      if (S.phase === 'play') { if (all.length) S.m.handFrames++; else S.m.lostFrames++; if (all.length > 1) S.m.bothFrames = (S.m.bothFrames || 0) + 1; }
+      return;
+    }
     const lm = res && res.landmarks && res.landmarks[0];
     roiAfter(lm);
     if (lm) {
@@ -285,6 +313,7 @@
   // ---------- game state ----------
   const S = { on: false, phase: 'idle', mode: 'head', showRoom: false, w: 1, h: 1, ready: true, fruits: [], bits: [], m: null, t0: 0, next: 0, score: 0, dwell: 0, count: 0, stream: null, cam: '' };
   const blade = { ok: false, dir: new THREE.Vector3(0, 0, -1), prev: new THREE.Vector3(0, 0, -1), speed: 0, lastSeen: 0 };
+  const blade2 = { ok: false, dir: new THREE.Vector3(0, 0, -1), prev: new THREE.Vector3(0, 0, -1), speed: 0, lastSeen: 0 }, sweep2 = new THREE.Vector3(), hn2 = [0, 0]; // (the left hand's, when both hands are used)
   let bias = store.get('fruitVRBias', { x: 0, y: 0, n: 0 });
   const FRUIT = [
     { r: 0.2, skin: 0x2f8f3a, flesh: 0xf0425a }, // watermelon
@@ -336,12 +365,12 @@
     const lx = (u - 0.5) * pic.lx, ly = -(v - 0.5) * pic.ly, c = Math.cos(pic.rz), sn = Math.sin(pic.rz);
     return out.set(lx * c - ly * sn, lx * sn + ly * c, -30).normalize();
   }
-  function updateBlade(now, dt) {
+  function stepBlade(blade, handRaw, hn, now, dt) {
     blade.prev.copy(blade.dir);
     const was = blade.ok;
     if (S.mode === 'hand') {
       if (handRaw.ok) {
-        handNow(now, hn);
+        handNow(now, hn, handRaw);
         videoDir(hn[0], hn[1], tmpA);
         // the learned aim correction, in degrees across and up
         const ax = Math.atan2(tmpA.x, -tmpA.z) / D - bias.x, ay = Math.atan2(tmpA.y, -tmpA.z) / D - bias.y;
@@ -358,6 +387,10 @@
     if (!was || !blade.ok) blade.prev.copy(blade.dir);
     const inst = dt > 0 ? (blade.prev.angleTo(blade.dir) / D) / dt : 0;
     blade.speed += (Math.min(inst, 2500) - blade.speed) * 0.5;
+  }
+  function updateBlade(now, dt) {
+    stepBlade(blade, handRaw, hn, now, dt);
+    if (S.two && S.mode === 'hand') stepBlade(blade2, handRaw2, hn2, now, dt); else blade2.ok = false;
   }
   const THR = () => (S.mode === 'hand' ? 25 : 12); // degrees a second the blade must be moving to cut (25, was 40 up to v0.21: a gentler swipe cuts)
   function play(now, dt) {
@@ -379,6 +412,11 @@
       m.inSwipe = false;
       if (now - m.swipeT >= 60) { m.swipes++; if (m.cutThisSwipe) m.cuts++; }
     }
+    // the second blade (both hands): it cuts as the first does; it is not part of the aim correction or the swipe count
+    const fast2 = S.two && blade2.ok && blade2.speed >= THR();
+    if (fast2 && !m.inSwipe2 && now - (m.swishT || 0) > 260) { m.swishT = now; sfx('swish', panOf(blade2.dir)); }
+    m.inSwipe2 = fast2;
+    sweep2.copy(blade2.dir).sub(blade2.prev);
     invCam.copy(camera.quaternion).invert();
     const sweep = tmpC.copy(blade.dir).sub(blade.prev);
     // the blade's path this frame as across/up angles in the view (degrees), and the direction it is moving
@@ -409,6 +447,8 @@
           if (fast && ang < angR) hit = true;
         }
       }
+      let by2 = false;
+      if (!hit && fast2) { const fd = tmpA.copy(fr.m.position).divideScalar(d); for (let s = 1; s <= 4 && !hit; s++) if (tmpB.copy(blade2.prev).lerp(blade2.dir, s / 4).normalize().angleTo(fd) / D < angR) { hit = true; by2 = true; m.cuts2 = (m.cuts2 || 0) + 1; } }
       const done = hit || fr.m.position.y < -2.2;
       if (done) {
         const pl = Math.hypot(fr.dx, fr.dy);
@@ -417,7 +457,7 @@
           m.aimN++; m.a11 += nx * nx; m.a12 += nx * ny; m.a22 += ny * ny; m.aimDx += fr.dx; m.aimDy += fr.dy; m.aimSq += pl * pl;
         }
         if (!hit && fr.minAng < 90) { m.missN++; m.missSum += fr.minAng; }
-        if (hit) slice(fr, sweep.lengthSq() > 1e-10 ? sweep : tmpA.set(1, 0, 0));
+        if (hit) slice(fr, by2 ? (sweep2.lengthSq() > 1e-10 ? sweep2 : tmpA.set(1, 0, 0)) : sweep.lengthSq() > 1e-10 ? sweep : tmpA.set(1, 0, 0));
         else { scene.remove(fr.m); if (m.streak) sfx('drop', panOf(fr.m.position)); m.streak = 0; }
         S.fruits.splice(i, 1);
       }
@@ -425,8 +465,9 @@
     const s = Math.ceil(left);
     drawText(hud, [`🍉 ${S.score}     ⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`]);
     if (S.mode === 'hand') {
-      note.visible = !blade.ok;
-      if (!blade.ok) drawText(note, ['✋ Hold a hand out in front']);
+      const none = !blade.ok && !(S.two && blade2.ok);
+      note.visible = none;
+      if (none) drawText(note, [S.two ? '🙌 Hold your hands out in front' : '✋ Hold a hand out in front']);
     }
   }
   function moveBits(dt) {
@@ -458,6 +499,7 @@
     const row = {
       v: 1, ver: VERSION, t: new Date().toISOString(), mode: S.mode, room: S.showRoom, dur, thrown: m.thrown, sliced: m.sliced, swipes: m.swipes, cuts: m.cuts,
       acc: m.swipes ? m.cuts / m.swipes : 0, peakV: m.peakV, meanV: m.vN ? m.vSum / m.vN : 0,
+      two: !!(S.two && S.mode === 'hand'), left: m.cuts2 || 0, bothPct: S.two && frames ? (m.bothFrames || 0) / frames : 0,
       hand: S.mode === 'hand' ? { frames, lost: m.lostFrames, lostPct: frames ? m.lostFrames / frames : 1, fps: frames / dur, detectMs: detN ? detMs / detN : 0, label: handRaw.label } : null,
       aim: { n: m.aimN, dx: ex, dy: ey, rms: m.aimN ? Math.sqrt(m.aimSq / m.aimN) : 0, missNear: m.missN ? m.missSum / m.missN : null },
       bias: { x: bias.x, y: bias.y }, lidar: S.lidar, screen: [innerWidth, innerHeight], cam: S.cam || '', camFps: S.camFps || 0, camLens: S.camLens || '', camWide: S.camWide || '', handOn: handSys.on, handErr: handSys.err, handLooks: { found: roi.found, moves: roi.moves }, streak: m.best, fps: perf.sum ? (1000 * perf.n) / perf.sum : 0, res: perf.pr,
@@ -571,6 +613,19 @@
       trailGeo.attributes.position.needsUpdate = trailGeo.attributes.color.needsUpdate = true;
       tip.position.copy(trailPts[0]);
     } else trailPts.length = 0;
+    tip2.visible = trail2.visible = blade2.ok;
+    if (blade2.ok) {
+      trailPts2.unshift(blade2.dir.clone().multiplyScalar(BR));
+      if (trailPts2.length > TRAIL) trailPts2.pop();
+      const p = trailGeo2.attributes.position.array, c = trailGeo2.attributes.color.array, hot = blade2.speed >= THR();
+      for (let i = 0; i < TRAIL; i++) {
+        const q = trailPts2[Math.min(i, trailPts2.length - 1)], f = (1 - i / TRAIL) * (hot ? 1 : 0.25);
+        p[i * 3] = q.x; p[i * 3 + 1] = q.y; p[i * 3 + 2] = q.z;
+        c[i * 3] = f * 0.6; c[i * 3 + 1] = f * 0.9; c[i * 3 + 2] = f;
+      }
+      trailGeo2.attributes.position.needsUpdate = trailGeo2.attributes.color.needsUpdate = true;
+      tip2.position.copy(trailPts2[0]);
+    } else trailPts2.length = 0;
 
     const w = S.w, h = S.h; // the renderer takes these in screen pixels and applies the pixel ratio itself
     VRE.eyes({ renderer, scene, camera, stereo, lens, lensRender, both: STEREO }, w, h);
@@ -583,6 +638,9 @@
     // LiDAR needs the rear camera to itself, so with it on the page leaves the camera alone
     S.lidar = LIDAR_OK && $('lidar').checked && appPost({ lidar: true });
     if (S.lidar) { want = 'head'; S.showRoom = false; }
+    const askedTwo = want === 'hands2'; if (askedTwo) want = 'hand'; // (both hands is the hand blade, twice)
+    S.two = askedTwo && !!cursors;
+    if (askedTwo && !cursors) say('Both hands needs a newer engine than this page was given, so one hand is used.');
     snd.on = $('sound').checked;
     say('Starting…');
     sound.wake();
@@ -596,7 +654,12 @@
         if (want === 'hand') { S.mode = 'head'; say('The camera could not be used, so the blade follows your gaze.'); }
       }
     }
-    if (S.mode === 'hand' && !hands.lm) {
+    if (S.mode === 'hand' && S.two) { // a finder for two hands (inside the home screen it is the home's own, lent)
+      say('Loading the hand tracker…');
+      try { hands2 = hands2 || VRE.hands({ vid, MP, count: 2 }); if (!hands2.lm) await hands2.loadHands(); cursors.reset(); lastAt2 = null; }
+      catch (e) { S.two = false; hands2 = null; say('The two-hand tracker could not be loaded, so one hand is used.'); }
+    }
+    if (S.mode === 'hand' && !S.two && !hands.lm) {
       say('Loading the hand tracker…');
       try { await loadHands(); } catch (e) { handSys.err += (handSys.err ? '; ' : '') + errText(e); S.mode = 'head'; say('The hand tracker could not be loaded (' + handSys.err + '), so the blade follows your gaze.'); }
     }
@@ -636,7 +699,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && S.on) stop(); });
 
   // for checks: read the state, point the head, or place the hand in the camera picture
-  window.__fruitVR = { VERSION, roi, handSys, S, lens, blade, lidar, dist, look(yawDeg, pitchDeg) { head.test.look(yawDeg, pitchDeg); }, hand(u, v) { if (u == null) handRaw.ok = false; else { handRaw.ok = true; handRaw.u = u; handRaw.v = v; handRaw.vu = handRaw.vv = 0; } }, perf, snd, handNow(u, v, vu, vv, agoMs) { Object.assign(handRaw, { u, v, vu, vv, t: performance.now() - agoMs }); return handNow(performance.now(), [0, 0]); }, setMode(m) { S.mode = m; }, pic, handDir(u, v) { const d = videoDir(u, v, new THREE.Vector3()); return [d.x, d.y, d.z]; } };
+  window.__fruitVR = { VERSION, roi, get roi2() { return hands2 ? hands2.roi : null; }, handSys, S, lens, blade, blade2, cursors, hand2(u, v) { if (u == null) handRaw2.ok = false; else { handRaw2.ok = true; handRaw2.u = u; handRaw2.v = v; handRaw2.vu = handRaw2.vv = 0; } }, lidar, dist, look(yawDeg, pitchDeg) { head.test.look(yawDeg, pitchDeg); }, hand(u, v) { if (u == null) handRaw.ok = false; else { handRaw.ok = true; handRaw.u = u; handRaw.v = v; handRaw.vu = handRaw.vv = 0; } }, perf, snd, handNow(u, v, vu, vv, agoMs) { Object.assign(handRaw, { u, v, vu, vv, t: performance.now() - agoMs }); return handNow(performance.now(), [0, 0]); }, setMode(m) { S.mode = m; }, pic, handDir(u, v) { const d = videoDir(u, v, new THREE.Vector3()); return [d.x, d.y, d.z]; } };
 })();
 </script>
 </body>
