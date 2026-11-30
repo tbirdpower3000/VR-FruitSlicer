@@ -1,15 +1,16 @@
 # Fruit Slicer VR
 
-Slice flying fruit in VR with a phone in a Google Cardboard viewer. The phone's
-motion sensors follow your head, the fruit is thrown up in front of you, and the
-blade is your own hand, seen by the phone's rear camera and tracked in the
-browser by [MediaPipe](https://developers.google.com/mediapipe). Rounds last 60
-seconds.
+Slice flying fruit in VR with a phone in a Google Cardboard viewer, played in the browser. Fruit is thrown up in
+front of you and the blade is your own hand, seen by the phone's rear camera: one hand, both hands, or your gaze.
+Rounds last 60 seconds.
 
-This is a standalone spin-out of `fruit-vr.html` from the
-[hand-control training app](https://github.com/tbirdpower3000/hand-control-training),
-like [Fruitslicer](https://github.com/tbirdpower3000/Fruitslicer) is for the
-desktop webcam game.
+**[Play Fruit Slicer VR](https://tbirdpower3000.github.io/VR-FruitSlicer/)** · [Privacy](PRIVACY.md) · [Safety and disclaimer](DISCLAIMER.md) · [VR Portal](https://github.com/tbirdpower3000/VR-Portal)
+
+Nothing to install and no account. The camera picture is processed on the phone and never leaves it. The game is
+built on the shared [VR Portal engine](https://github.com/tbirdpower3000/VR-Portal) (two-eyed view, lens correction,
+head tracking, hand tracking by [MediaPipe](https://developers.google.com/mediapipe)) and also opens from the VR
+Portal home screen without leaving the viewer. It began as part of the
+[hand-control training app](https://github.com/tbirdpower3000/hand-control-training).
 
 ## Play
 
