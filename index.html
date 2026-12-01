@@ -105,7 +105,7 @@
   const store = VRE.store;
   // The version of this page. It goes up by one with every change to the game, is shown beside the title, and is saved
   // with each round, so it is always clear which version is on screen and which one a result came from.
-  const VERSION = 'v0.23';
+  const VERSION = 'v0.24';
   $('ver').textContent = VERSION;
   const say = (t) => ($('status').textContent = t || '');
 
@@ -270,6 +270,11 @@
   // second. A finder for two hands is made only when this is chosen: the single hand keeps its own, as before.
   const handRaw2 = { ok: false, u: 0, v: 0, vu: 0, vv: 0, t: 0 }, cursors = VRE.handCursors ? VRE.handCursors() : null;
   let hands2 = null, lastAt2 = null;
+  // the same, when the hands are looked at in turn: a blade keeps its place while its hand is known, and its place and its speed are
+  // taken afresh only from a look that really saw that hand, over the time since the last such look (so a hand seen every other look is
+  // not read as stopping and starting)
+  const apKnown = [], apAll = [];
+  const apBlade = (raw, c, known, now) => { raw.ok = c.ok; if (!c.ok) { raw.tf = 0; return; } const h = known[c.i]; if (!h || h.t !== now) return; const ds = (now - (raw.tf || 0)) / 1000; if (raw.tf && ds > 0 && ds < 0.25) { raw.vu += ((c.u - raw.u) / ds - raw.vu) * 0.5; raw.vv += ((c.v - raw.v) / ds - raw.vv) * 0.5; } else raw.vu = raw.vv = 0; raw.u = c.u; raw.v = c.v; raw.t = now; raw.tf = now; };
   const fromCursor = (raw, c) => { raw.ok = c.ok; if (c.ok) { raw.u = c.u; raw.v = c.v; raw.vu = c.vu; raw.vv = c.vv; raw.t = c.t; } };
   const hn = [0, 0];
   // the rear camera (the lens chosen on the start page, 60 pictures a second, recovery if it gives no picture): opened by the engine
@@ -284,6 +289,17 @@
     lastVT = vid.currentTime;
     const t0 = performance.now();
     let res = null;
+    if (S.two && cursors && H.lookApart) { // (v0.24) both hands, wherever they are. The engine keeps a place for each hand and looks at them in turn (lookApart, engine 1.20.0). Until now only the part of the picture round one hand was looked at, so the other hand's blade came and went by luck.
+      try { H.lookApart(now, now, false); H.handSys.fails = 0; } catch (e) { if (++H.handSys.fails >= 20) H.handSwap(e); return; }
+      const ms2 = performance.now() - t0; detMs += ms2; detN++; skip = ms2 > 28;
+      const A = H.apart, known = apKnown, all = apAll; known.length = all.length = 0;
+      if (A.main && now - A.main.t < 220) known.push(A.main); if (A.other && now - A.other.t < 220) known.push(A.other); /* (each hand as last seen, but not one unseen for a fifth of a second) */
+      for (let i = 0; i < known.length; i++) all.push(known[i].pts);
+      cursors.feed(all, now);
+      apBlade(handRaw, cursors.R, known, now); apBlade(handRaw2, cursors.L, known, now);
+      if (S.phase === 'play') { if (all.length) S.m.handFrames++; else S.m.lostFrames++; if (all.length > 1) S.m.bothFrames = (S.m.bothFrames || 0) + 1; }
+      return;
+    }
     try { res = H.lm.detectForVideo(H.roiSource(), now); H.handSys.fails = 0; } catch (e) { if (++H.handSys.fails >= 20) H.handSwap(e); return; }
     const ms = performance.now() - t0;
     detMs += ms; detN++;
@@ -699,7 +715,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && S.on) stop(); });
 
   // for checks: read the state, point the head, or place the hand in the camera picture
-  window.__fruitVR = { VERSION, roi, get roi2() { return hands2 ? hands2.roi : null; }, handSys, S, lens, blade, blade2, cursors, hand2(u, v) { if (u == null) handRaw2.ok = false; else { handRaw2.ok = true; handRaw2.u = u; handRaw2.v = v; handRaw2.vu = handRaw2.vv = 0; } }, lidar, dist, look(yawDeg, pitchDeg) { head.test.look(yawDeg, pitchDeg); }, hand(u, v) { if (u == null) handRaw.ok = false; else { handRaw.ok = true; handRaw.u = u; handRaw.v = v; handRaw.vu = handRaw.vv = 0; } }, perf, snd, handNow(u, v, vu, vv, agoMs) { Object.assign(handRaw, { u, v, vu, vv, t: performance.now() - agoMs }); return handNow(performance.now(), [0, 0]); }, setMode(m) { S.mode = m; }, pic, handDir(u, v) { const d = videoDir(u, v, new THREE.Vector3()); return [d.x, d.y, d.z]; } };
+  window.__fruitVR = { VERSION, roi, get roi2() { return hands2 ? hands2.roi : null; }, get apart2() { return hands2 ? hands2.apart : null; }, /* (the place kept for each hand, for checks) */ handSys, S, lens, blade, blade2, cursors, hand2(u, v) { if (u == null) handRaw2.ok = false; else { handRaw2.ok = true; handRaw2.u = u; handRaw2.v = v; handRaw2.vu = handRaw2.vv = 0; } }, lidar, dist, look(yawDeg, pitchDeg) { head.test.look(yawDeg, pitchDeg); }, hand(u, v) { if (u == null) handRaw.ok = false; else { handRaw.ok = true; handRaw.u = u; handRaw.v = v; handRaw.vu = handRaw.vv = 0; } }, perf, snd, handNow(u, v, vu, vv, agoMs) { Object.assign(handRaw, { u, v, vu, vv, t: performance.now() - agoMs }); return handNow(performance.now(), [0, 0]); }, setMode(m) { S.mode = m; }, pic, handDir(u, v) { const d = videoDir(u, v, new THREE.Vector3()); return [d.x, d.y, d.z]; } };
 })();
 </script>
 </body>
