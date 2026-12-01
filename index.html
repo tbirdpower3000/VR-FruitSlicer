@@ -105,7 +105,7 @@
   const store = VRE.store;
   // The version of this page. It goes up by one with every change to the game, is shown beside the title, and is saved
   // with each round, so it is always clear which version is on screen and which one a result came from.
-  const VERSION = 'v0.24';
+  const VERSION = 'v0.25';
   $('ver').textContent = VERSION;
   const say = (t) => ($('status').textContent = t || '');
 
@@ -119,6 +119,7 @@
   if (LIDAR_OK) {
     $('lidarOpt').hidden = false;
     $('lidar').checked = !!store.get('fruitVRLidar', false);
+    { const r = document.querySelector('input[name=blade][value="' + String(store.get('fruitVRBlade', 'hand')).replace(/[^a-z0-9]/gi, '') + '"]'); if (r) r.checked = true; } /* (v0.25: the blade last chosen, here or on the game's card in the VR Portal home, is the one it starts with) */
     $('lidar').onchange = () => store.set('fruitVRLidar', $('lidar').checked);
     addEventListener('fruitvr-lidar', (e) => { const d = e.detail || {}; lidar.c = d.c; lidar.hand = d.hand || null; lidar.t = performance.now(); lidar.n++; });
   }
@@ -650,6 +651,7 @@
   // ---------- start / stop ----------
   async function start() {
     let want = document.querySelector('input[name=blade]:checked').value;
+    store.set('fruitVRBlade', want);
     S.showRoom = $('room').checked;
     // LiDAR needs the rear camera to itself, so with it on the page leaves the camera alone
     S.lidar = LIDAR_OK && $('lidar').checked && appPost({ lidar: true });
